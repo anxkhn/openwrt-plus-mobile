@@ -180,6 +180,43 @@ fun GoogleSearchHeader(
     }
 }
 
+private fun canonicalNumberKey(rawUri: String): String {
+    val user = rawUri
+        .removePrefix("sip:")
+        .removePrefix("SIP:")
+        .removePrefix("tel:")
+        .removePrefix("TEL:")
+        .substringBefore("@")
+        .substringBefore(";")
+    val digits = user.filter { it.isDigit() }
+    return if (digits.length >= 10) digits.takeLast(10) else digits.ifEmpty { user.lowercase() }
+}
+
+private fun cleanDisplayNumber(rawUri: String): String {
+    val user = rawUri
+        .removePrefix("sip:")
+        .removePrefix("SIP:")
+        .removePrefix("tel:")
+        .removePrefix("TEL:")
+        .substringBefore("@")
+        .substringBefore(";")
+    val digits = user.filter { it.isDigit() }
+    return when {
+        digits.length == 11 && digits.startsWith("0") && digits[1] in '6'..'9' -> "+91 ${digits.substring(1, 6)} ${digits.substring(6)}"
+        digits.length == 10 && digits[0] in '6'..'9' -> "+91 ${digits.substring(0, 5)} ${digits.substring(5)}"
+        digits.length == 12 && digits.startsWith("91") && digits[2] in '6'..'9' -> "+91 ${digits.substring(2, 7)} ${digits.substring(7)}"
+        else -> user
+    }
+}
+
+private data class GroupedRecent(
+    val key: String,
+    val latest: CallHistory,
+    val count: Int,
+    val displayName: String,
+    val contact: Contact?
+)
+
 @Composable
 fun GoogleRecentsTab(
     ctx: Context,
@@ -188,21 +225,40 @@ fun GoogleRecentsTab(
     onPlaceCall: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val history = remember(BaresipService.callHistory.size, ua.account.aor, query) {
+    val grouped = remember(BaresipService.callHistory.size, BaresipService.contacts.size, ua.account.aor, query) {
         val q = query.trim()
-        BaresipService.callHistory
+        val raw = BaresipService.callHistory
             .filter { it.aor == ua.account.aor }
             .asReversed()
-            .filter { h ->
-                if (q.isEmpty()) true
-                else {
-                    val label = Utils.friendlyUri(ctx, h.peerUri, ua.account)
-                    label.contains(q, ignoreCase = true) || h.peerUri.contains(q, ignoreCase = true)
-                }
+
+        val byKey = LinkedHashMap<String, MutableList<CallHistory>>()
+        for (h in raw) {
+            val k = canonicalNumberKey(h.peerUri)
+            byKey.getOrPut(k) { mutableListOf() }.add(h)
+        }
+
+        byKey.entries.mapNotNull { (k, list) ->
+            val latest = list.first()
+            val contact = findContactSmart(latest.peerUri)
+            val pretty = contact?.name()?.takeIf { it.isNotBlank() } ?: cleanDisplayNumber(latest.peerUri)
+            if (q.isNotEmpty() &&
+                !pretty.contains(q, ignoreCase = true) &&
+                !k.contains(q.filter { it.isDigit() }, ignoreCase = true)
+            ) {
+                null
+            } else {
+                GroupedRecent(
+                    key = k,
+                    latest = latest,
+                    count = list.size,
+                    displayName = pretty,
+                    contact = contact
+                )
             }
+        }
     }
 
-    if (history.isEmpty()) {
+    if (grouped.isEmpty()) {
         Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             Text(
                 text = if (query.isBlank()) "No recent calls yet" else "No matching calls",
@@ -219,11 +275,11 @@ fun GoogleRecentsTab(
         verticalArrangement = Arrangement.spacedBy(4.dp)
     ) {
         items(
-            items = history,
-            key = { "${it.stopTime.timeInMillis}_${it.peerUri}_${it.direction}" }
-        ) { entry ->
-            val displayName = Utils.friendlyUri(ctx, entry.peerUri, ua.account)
-            val contact = Contact.findContact(entry.peerUri)
+            items = grouped,
+            key = { "${it.key}_${it.latest.stopTime.timeInMillis}" }
+        ) { item ->
+            val entry = item.latest
+            val labelWithCount = if (item.count > 1) "${item.displayName} (${item.count})" else item.displayName
             val timeText = DateUtils.getRelativeTimeSpanString(
                 entry.stopTime.timeInMillis,
                 System.currentTimeMillis(),
@@ -248,11 +304,11 @@ fun GoogleRecentsTab(
                     .padding(horizontal = 8.dp, vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                ContactAvatarBadge(contact = contact, fallbackName = displayName)
+                ContactAvatarBadge(contact = item.contact, fallbackName = item.displayName)
                 Spacer(Modifier.width(14.dp))
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = displayName,
+                        text = labelWithCount,
                         style = MaterialTheme.typography.bodyLarge,
                         fontWeight = FontWeight.Medium,
                         color = if (entry.direction == "in" && entry.startTime == null)
@@ -281,7 +337,7 @@ fun GoogleRecentsTab(
                 IconButton(onClick = { onPlaceCall(entry.peerUri) }) {
                     Icon(
                         imageVector = Icons.Outlined.Call,
-                        contentDescription = "Call $displayName",
+                        contentDescription = "Call ${item.displayName}",
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.size(22.dp)
                     )

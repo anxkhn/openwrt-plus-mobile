@@ -16,8 +16,8 @@ configure<ApplicationExtension> {
         applicationId = "me.anaskhan.openwrtphone"
         minSdk = 28
         targetSdk = 36
-        versionCode = 103
-        versionName = "1.3.0-openwrt"
+        versionCode = 104
+        versionName = "1.3.1-openwrt"
         ndk {
             // noinspection ChromeOsAbiSupport
             abiFilters.addAll(listOf("arm64-v8a"))
