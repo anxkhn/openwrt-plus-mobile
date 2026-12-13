@@ -16,8 +16,8 @@ configure<ApplicationExtension> {
         applicationId = "me.anaskhan.openwrtphone"
         minSdk = 28
         targetSdk = 36
-        versionCode = 104
-        versionName = "1.3.1-openwrt"
+        versionCode = 105
+        versionName = "1.4.0-openwrt"
         ndk {
             // noinspection ChromeOsAbiSupport
             abiFilters.addAll(listOf("arm64-v8a"))
@@ -85,5 +85,9 @@ dependencies {
     implementation(libs.androidx.compose.runtime)
     implementation(libs.androidx.compose.ui.text)
     implementation(libs.mmslib)
+    implementation(libs.jsch)
     implementation("com.journeyapps:zxing-android-embedded:4.3.0")
+
+    testImplementation(libs.junit)
+    testImplementation(libs.kotlinx.coroutines.test)
 }

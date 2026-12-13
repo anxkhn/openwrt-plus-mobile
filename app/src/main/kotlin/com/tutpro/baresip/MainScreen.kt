@@ -81,6 +81,7 @@ import androidx.compose.material.icons.filled.MicOff
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.RecordVoiceOver
+import androidx.compose.material.icons.filled.Router
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.SpeakerPhone
 import androidx.compose.material.icons.filled.VoiceOverOff
@@ -194,6 +195,7 @@ import com.tutpro.baresip.CustomElements.DropdownMenu
 import com.tutpro.baresip.CustomElements.PasswordDialog
 import com.tutpro.baresip.CustomElements.SelectableAlertDialog
 import com.tutpro.baresip.CustomElements.verticalScrollbar
+import com.tutpro.baresip.router.ui.RouterHubScreen
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.io.File
@@ -612,7 +614,7 @@ private fun MainScreen(
             }
         },
         floatingActionButton = {
-            if (activeCalls.isEmpty() && selectedTab != 2 && ua != null) {
+            if (activeCalls.isEmpty() && selectedTab != 2 && selectedTab != 3 && ua != null) {
                 FloatingActionButton(
                     onClick = { selectedTab = 2 },
                     containerColor = MaterialTheme.colorScheme.primaryContainer,
@@ -633,22 +635,31 @@ private fun MainScreen(
                     tonalElevation = 0.dp
                 ) {
                     NavigationBarItem(
-                        selected = selectedTab == 0,
+                        selected = selectedTab == 0 && ua != null,
+                        enabled = ua != null,
                         onClick = { selectedTab = 0 },
                         icon = { Icon(Icons.Filled.History, contentDescription = "Recents") },
                         label = { Text("Recents") }
                     )
                     NavigationBarItem(
-                        selected = selectedTab == 1,
+                        selected = selectedTab == 1 && ua != null,
+                        enabled = ua != null,
                         onClick = { selectedTab = 1 },
                         icon = { Icon(Icons.Filled.Person, contentDescription = "Contacts") },
                         label = { Text("Contacts") }
                     )
                     NavigationBarItem(
-                        selected = selectedTab == 2,
+                        selected = selectedTab == 2 && ua != null,
+                        enabled = ua != null,
                         onClick = { selectedTab = 2 },
                         icon = { Icon(Icons.Filled.Dialpad, contentDescription = "Keypad") },
                         label = { Text("Keypad") }
+                    )
+                    NavigationBarItem(
+                        selected = selectedTab == 3 || ua == null,
+                        onClick = { selectedTab = 3 },
+                        icon = { Icon(Icons.Filled.Router, contentDescription = "Router") },
+                        label = { Text("Router") }
                     )
                 }
             }
@@ -699,16 +710,26 @@ private fun MainScreen(
                                 query = searchQuery,
                                 onPlaceCall = placeNormalizedCall
                             )
-                            else -> GoogleDialpad(
+                            2 -> GoogleDialpad(
                                 ua = ua,
                                 viewModel = viewModel,
                                 onPlaceCall = placeNormalizedCall
+                            )
+                            else -> RouterHubScreen(
+                                baresipViewModel = viewModel,
+                                onScanQr = { launchQrScan() },
+                                onDialerConnected = { selectedTab = 2 }
                             )
                         }
                     }
                 }
             } else {
-                MainContent(navController, viewModel, contentPadding, onScanQr = { launchQrScan() })
+                RouterHubScreen(
+                    baresipViewModel = viewModel,
+                    onScanQr = { launchQrScan() },
+                    onDialerConnected = { selectedTab = 2 },
+                    modifier = Modifier.padding(contentPadding)
+                )
             }
         }
     )

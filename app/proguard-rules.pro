@@ -19,3 +19,11 @@
 -keep class androidx.navigationevent.OnBackInvokedInput {
     *;
 }
+-keep class com.jcraft.jsch.** {
+    *;
+}
+-dontwarn com.sun.jna.**
+-dontwarn org.apache.logging.log4j.**
+-dontwarn org.ietf.jgss.**
+-dontwarn org.newsclub.net.unix.**
+-dontwarn org.slf4j.**

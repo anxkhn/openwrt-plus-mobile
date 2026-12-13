@@ -48,6 +48,11 @@ object OpenWrtQrProvision {
     fun applyScannedQr(ctx: Context, viewModel: ViewModel, content: String) {
         val raw = content.trim()
         if (raw.startsWith("http://") || raw.startsWith("https://")) {
+            val parsedUrl = runCatching { URL(raw) }.getOrNull()
+            if (raw.startsWith("http://") && !isPrivateLanHost(parsedUrl?.host.orEmpty())) {
+                Toast.makeText(ctx, "Refusing insecure non-LAN QR URL", Toast.LENGTH_LONG).show()
+                return
+            }
             Toast.makeText(ctx, "Fetching OpenWrt+ config...", Toast.LENGTH_SHORT).show()
             val exec = Executors.newSingleThreadExecutor()
             exec.execute {
@@ -102,6 +107,16 @@ object OpenWrtQrProvision {
         return m?.groupValues?.get(1)?.trim()?.takeIf { it.isNotEmpty() }
     }
 
+    private fun isPrivateLanHost(host: String): Boolean {
+        val parts = host.split(".")
+        if (parts.size != 4) return host == "localhost"
+        val nums = parts.map { it.toIntOrNull() ?: return false }
+        return nums[0] == 10 ||
+            nums[0] == 127 ||
+            (nums[0] == 192 && nums[1] == 168) ||
+            (nums[0] == 172 && nums[1] in 16..31)
+    }
+
     fun connectSipAccount(
         ctx: Context,
         viewModel: ViewModel,
@@ -109,7 +124,7 @@ object OpenWrtQrProvision {
         port: String,
         user: String,
         pass: String
-    ) {
+    ): Boolean {
         val aor = "sip:$user@$host"
         val existing = UserAgent.ofAor(aor)
         if (existing != null) {
@@ -117,7 +132,7 @@ object OpenWrtQrProvision {
             viewModel.updateSelectedAor(aor)
             viewModel.triggerAccountUpdate()
             Toast.makeText(ctx, "Re-registering $aor", Toast.LENGTH_SHORT).show()
-            return
+            return true
         }
         val uri = "<$aor>;outbound=\"sip:$host:$port;transport=udp\";" +
             "auth_user=\"$user\";auth_pass=\"$pass\";" +
@@ -125,12 +140,13 @@ object OpenWrtQrProvision {
         val uap = UserAgent.uaAlloc(uri)
         if (uap == 0L) {
             Toast.makeText(ctx, "Failed to allocate OpenWrt+ account", Toast.LENGTH_LONG).show()
-            return
+            return false
         }
         Account.saveAccounts()
         Api.ua_register(uap)
         viewModel.updateSelectedAor(aor)
         viewModel.triggerAccountUpdate()
         Toast.makeText(ctx, "Connected to OpenWrt+ ($host:$port)", Toast.LENGTH_SHORT).show()
+        return true
     }
 }
